@@ -156,48 +156,6 @@ async function resetApplication() {
     }
 }
 
-async function importFromWriter(e) {
-    const fileInput = e.target.querySelector('input[type="file"]')
-    const f = fileInput.files[0]
-    const r = new FileReader()
-    r.onload = async function() {
-        try {
-            const Uints = new Uint8Array(r.result)
-            // sql.js and its WebAssembly are only fetched here, not at startup
-            const [{ default: initSqlJs }, { default: sqlWasmUrl }] = await Promise.all([import('sql.js'), import('sql.js/dist/sql-wasm-browser.wasm?url')])
-            const SQL = await initSqlJs({ locateFile: () => sqlWasmUrl })
-            const db = new SQL.Database(Uints)
-            const categories = db.exec('SELECT * FROM categories')[0] ?? { values: [] }
-            const notes = db.exec('SELECT * FROM entries')[0] ?? { values: [] }
-
-            // ids already present are skipped by the store (= already imported)
-            store.addAll({
-                categories: categories.values.map(category => ({
-                    id: category[0],
-                    name: category[1],
-                    created: new Date(category[2] + 'Z').toISOString(),
-                    modified: new Date(category[3] + 'Z').toISOString()
-                })),
-                notes: notes.values.map(note => ({
-                    id: note[0],
-                    title: note[1],
-                    content: note[2],
-                    categoryId: note[5] ?? null,
-                    created: new Date(note[3] + 'Z').toISOString(),
-                    modified: new Date(note[4] + 'Z').toISOString()
-                }))
-            })
-
-            showMessage({ title: 'Import complete', message: 'Your Writer backup was imported.' })
-        } catch(e) {
-            console.error('Import from Writer failed', e)
-            showMessage({ title: 'Import failed', message: 'The backup could not be imported. Check the file and try again.' })
-        }
-    }
-    r.onerror = () => showMessage({ title: 'Import failed', message: 'The Writer backup could not be read.' })
-    r.readAsArrayBuffer(f)
-}
-
 function goBack() {
     history.back()
 }
@@ -411,21 +369,6 @@ watch(settings, () => {
                 </div>
                 <div style="border-top: 1px solid var(--primary-border-color)"></div>
                 <div style="padding: 1rem;">
-                    <div style="font-weight: 500">Import From <a href="https://play.google.com/store/apps/details?id=com.flawiddsouza.writer" target="_blank">Writer</a></div>
-                    <div style="font-size: var(--secondary-font-size)">
-                        <div style="margin-top: 1rem;">Import your Writer backup here</div>
-                        <form @submit.prevent="importFromWriter" style="margin-top: 1rem">
-                            <div>
-                                <input type="file" required accept=".db">
-                            </div>
-                            <div style="margin-top: 1rem">
-                                <button>Import Writer Backup</button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-                <div style="border-top: 1px solid var(--primary-border-color)"></div>
-                <div style="padding: 1rem;">
                     <div style="font-weight: 500">Export Data</div>
                     <div style="font-size: var(--secondary-font-size)">
                         <div style="margin-top: 1rem;">Keep a copy of your data as JSON.</div>
@@ -514,21 +457,6 @@ input[type="text"], input[type="email"], input[type="password"] {
 
 input[type="text"]:focus, input[type="email"]:focus, input[type="password"]:focus {
     border-color: #e91e63;
-}
-
-input[type="file"] {
-    border: 1px solid var(--primary-border-color);
-    padding: 0.5rem;
-}
-
-@media (hover: hover) {
-    input[type="file"]:hover {
-        background-color: rgba(95, 95, 95, 0.048);
-    }
-}
-
-input[type="file"]:active {
-    background-color: rgba(95, 95, 95, 0.048);
 }
 
 button {

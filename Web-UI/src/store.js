@@ -245,16 +245,6 @@ export const useStore = defineStore('store', {
         async deleteNote(id) {
             sync.deleteNote(id)
         },
-        // adds many at once, skipping ids already present, in a single write
-        async addAll({ categories = [], notes = [] }) {
-            const knownCategories = new Set(this.categories.map(category => category.id))
-            const knownNotes = new Set(this.notes.map(note => note.id))
-
-            sync.save({
-                categories: categories.filter(category => !knownCategories.has(category.id)),
-                notes: notes.filter(note => !knownNotes.has(note.id))
-            })
-        },
         async goBack() {
             if(this.note.id) {
                 await this.updateNote(this.note, this.noteCopy.title, this.noteCopy.content)
