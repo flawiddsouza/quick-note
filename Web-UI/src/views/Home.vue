@@ -1,6 +1,8 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useStore } from '../store'
+import { notUploaded } from '../attachments/local'
+import { uploadStatus } from '../unsynced'
 import Frame from '../components/Frame.vue'
 import NotesList from '../components/NotesList.vue'
 import CategoryList from '../components/CategoryList.vue'
@@ -10,6 +12,17 @@ const store = useStore()
 const search = ref(false)
 const showAddCategoryModal = ref(false)
 const newCategoryName = ref('')
+
+// attachments made here that have not uploaded, said under the sync status
+const uploads = ref('')
+let uploadsWatch = null
+onMounted(() => {
+    uploadsWatch = notUploaded().subscribe({
+        next: counts => { uploads.value = uploadStatus(counts) },
+        error: error => console.error('Could not read the attachments waiting to upload', error)
+    })
+})
+onBeforeUnmount(() => uploadsWatch?.unsubscribe())
 
 const vFocus = {
     mounted(element) {
@@ -60,7 +73,10 @@ function openSettings() {
                     <input type="text" spellcheck="false" v-model="store.search" v-focus v-else>
                 </div>
                 <div style="display: flex; align-items: center; white-space: nowrap;">
-                    <div :style="{ 'font-size': '0.9rem', 'visibility': store.token && search === false ? 'visible' : 'hidden' }">{{ store.connectionStatus }}</div>
+                    <div class="sync-status" :style="{ 'font-size': '0.9rem', 'visibility': store.token && search === false ? 'visible' : 'hidden' }">
+                        {{ store.connectionStatus }}
+                        <div v-if="uploads" class="upload-status">{{ uploads }}</div>
+                    </div>
                     <button class="app-bar-action-button" title="Search" v-if="search === false" @click="search = true" style="margin-left: 1rem">
                         <img src="/icons/ic_menu_search.png">
                     </button>
@@ -118,6 +134,18 @@ function openSettings() {
 <style scoped>
 .app-bar-title {
     font-weight: 500;
+}
+
+/* the upload line hangs below the sync status, so neither moves when it comes or goes */
+.sync-status {
+    position: relative;
+}
+
+.upload-status {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    font-size: 0.75rem;
 }
 
 .app-bar-action-button {

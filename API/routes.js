@@ -27,7 +27,7 @@ router.post('/register', requestValidator(['email', 'password']), async(req, res
     try {
         const createdUser = await db.createUser(req.body.email, req.body.password, encryption)
         const token = db.generateToken(createdUser.id)
-        res.send({ token, encrypted: Boolean(encryption), wrappedKey: encryption?.wrappedKey ?? null })
+        res.send({ token, encrypted: Boolean(encryption), attachmentsEnabled: false, wrappedKey: encryption?.wrappedKey ?? null })
     } catch(e) {
         res.status(400).send(e.message)
     }
@@ -47,7 +47,7 @@ router.post('/login', requestValidator(['email', 'password']), async(req, res) =
     try {
         const user = await db.validateUser(req.body.email, req.body.password) // will throw error if validation fails
         const token = db.generateToken(user.id)
-        res.send({ token, encrypted: user.encrypted, wrappedKey: user.wrapped_key })
+        res.send({ token, encrypted: user.encrypted, attachmentsEnabled: user.attachments_limit_bytes !== null, wrappedKey: user.wrapped_key })
     } catch(e) {
         res.status(400).send(e.message)
     }

@@ -18,6 +18,10 @@ const isText = value => typeof value === 'string'
 const isId = value => isText(value) && value.length > 0 && value.length <= 64
 const isVersion = value => Number.isInteger(value) && value >= 0
 
+// the attachment ids a note uses: sorted, no repeats, empty on a deleted row (docs/attachments/format.md)
+const isAttachmentList = (value, deleted) => Array.isArray(value) && (!deleted || value.length === 0)
+    && value.every((id, index) => typeof id === 'string' && /^[0-9a-f]{32}$/.test(id) && (index === 0 || value[index - 1] < id))
+
 // the row shape on the wire; a bad row is refused before anything is written
 function validateCategory(row) {
     return row && isId(row.id) && isVersion(row.version) && typeof row.deleted === 'boolean'
@@ -28,6 +32,7 @@ function validateNote(row) {
     return row && isId(row.id) && isVersion(row.version) && typeof row.deleted === 'boolean'
         && (row.categoryId === null || isId(row.categoryId))
         && isText(row.title) && isText(row.content) && isText(row.created) && isText(row.modified)
+        && isAttachmentList(row.attachments, row.deleted)
 }
 
 export function validateRows({ categories = [], notes = [] }) {
@@ -47,19 +52,19 @@ const toCategory = row => ({
 })
 
 const toNote = row => ({
-    id: row.id, categoryId: row.category_id, title: row.title, content: row.content, created: row.created, modified: row.modified,
+    id: row.id, categoryId: row.category_id, title: row.title, content: row.content, attachments: row.attachments, created: row.created, modified: row.modified,
     version: row.version, seq: Number(row.seq), deleted: row.deleted
 })
 
 // what a device gets back for a row it says the server has, but the server does not: a
 // tombstone at version 0, so the device builds on it and the row is written as new
 const missingCategory = id => ({ id, name: '', created: '', modified: '', version: 0, seq: 0, deleted: true })
-const missingNote = id => ({ id, categoryId: null, title: '', content: '', created: '', modified: '', version: 0, seq: 0, deleted: true })
+const missingNote = id => ({ id, categoryId: null, title: '', content: '', attachments: [], created: '', modified: '', version: 0, seq: 0, deleted: true })
 
 // Every row written after `since`, oldest first, a page at a time. `seq` is where the next
 // pull continues; it is the user's counter once nothing is left, so an empty pull is cheap.
 export async function pull(userId, since, limit = pageSize) {
-    const [user] = await sql`select seq, encrypted from users where id = ${userId}`
+    const [user] = await sql`select seq, encrypted, attachments_limit_bytes from users where id = ${userId}`
     const categories = await sql`
         select * from categories where user_id = ${userId} and seq > ${since} order by seq
     `
@@ -77,6 +82,7 @@ export async function pull(userId, since, limit = pageSize) {
         seq,
         more,
         encrypted: user.encrypted,
+        attachmentsEnabled: user.attachments_limit_bytes !== null,
         categories: categories.map(toCategory).filter(row => row.seq <= seq),
         notes: notes.map(toNote)
     }
@@ -121,9 +127,9 @@ export async function push(userId, { categories = [], notes = [] }) {
             const version = row.version + 1
             seq++
             await sql`
-                insert into notes(user_id, id, category_id, title, content, created, modified, version, seq, deleted)
-                values(${userId}, ${row.id}, ${row.categoryId}, ${row.title}, ${row.content}, ${row.created}, ${row.modified}, ${version}, ${seq}, ${row.deleted})
-                on conflict(user_id, id) do update set category_id = excluded.category_id, title = excluded.title, content = excluded.content,
+                insert into notes(user_id, id, category_id, title, content, attachments, created, modified, version, seq, deleted)
+                values(${userId}, ${row.id}, ${row.categoryId}, ${row.title}, ${row.content}, ${sql.array(row.attachments, 25)}, ${row.created}, ${row.modified}, ${version}, ${seq}, ${row.deleted})
+                on conflict(user_id, id) do update set category_id = excluded.category_id, title = excluded.title, content = excluded.content, attachments = excluded.attachments,
                     created = excluded.created, modified = excluded.modified, version = excluded.version, seq = excluded.seq, deleted = excluded.deleted
             `
             accepted.notes.push({ id: row.id, version, seq })

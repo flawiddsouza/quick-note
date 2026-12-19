@@ -14,6 +14,13 @@ db.version(5).stores({
     bases: 'key'
 })
 
+// attachments holds one entry per image or video this device holds or is making, see
+// src/attachments/local.js, and attachmentParts its encrypted parts as uploaded
+db.version(6).stores({
+    attachments: 'id, upload',
+    attachmentParts: '[id+n], id'
+})
+
 export async function getItem(key) {
     return db.store.get(key)
 }

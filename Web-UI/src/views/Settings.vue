@@ -5,6 +5,7 @@ import * as sync from '../sync'
 import Frame from '../components/Frame.vue'
 import Modal from '../components/Modal.vue'
 import { confirmDialog, showMessage } from '../dialogs'
+import { logoutDialog, resetDialog } from '../unsynced'
 import { storeToRefs } from 'pinia'
 
 const store = useStore()
@@ -132,22 +133,22 @@ async function copyPhrase() {
     }
 }
 
+// Logging out of an encrypted account deletes this device's notes, since they are stored
+// decrypted here. Without encryption they stay. The account can turn encrypted while the
+// dialog is open, so the logout does what the dialog said.
 async function logout() {
-    if(!await confirmDialog({
+    const clear = store.settings.encrypted
+    const options = clear ? logoutDialog(await store.unsyncedCounts()) : {
         title: 'Log out?',
         message: 'Your notes will stop backing up, but they will remain on this device.',
         confirmLabel: 'Log out'
-    })) return
-    await store.logout()
+    }
+    if(!await confirmDialog(options)) return
+    await store.logout({ clear })
 }
 
 async function resetApplication() {
-    if(!await confirmDialog({
-        title: 'Reset application?',
-        message: 'This will delete all local notes and settings from this device. Notes in a sync account can be restored by logging in again.',
-        confirmLabel: 'Reset application',
-        destructive: true
-    })) return
+    if(!await confirmDialog(resetDialog(await store.unsyncedCounts()))) return
     try {
         await store.resetApplication()
         showMessage({ title: 'Application reset', message: 'Local notes and settings were removed.' })

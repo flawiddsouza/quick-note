@@ -54,6 +54,36 @@ export function syncScenarios({ apiUrl, websocketUrl = null, nudged }) {
             expect(await sync.getContent('from-other')).toBe('content from-other')
         })
 
+        it('answers a push of a note it never had with an empty tombstone that uses no attachments', async() => {
+            const { token } = await otherDevice(apiUrl, user)
+            const pushed = { ...note('never-had'), version: 3, deleted: false, attachments: ['7dcb09b177f7686afe57b0b539668943'] }
+            const response = await fetch(`${apiUrl}/changes`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ categories: [], notes: [pushed] })
+            })
+            expect(response.ok).toBe(true)
+            expect((await response.json()).rejected.notes).toEqual([
+                { id: 'never-had', categoryId: null, title: '', content: '', attachments: [], created: '', modified: '', version: 0, seq: 0, deleted: true }
+            ])
+        })
+
+        it('is refused a note whose attachment ids are missing or malformed', async() => {
+            const { token } = await otherDevice(apiUrl, user)
+            const [first, second] = ['7dcb09b177f7686afe57b0b539668943', 'aafc9e5efc686f5dd8e8cc7dc5b7d367']
+            const statusOf = async row => (await fetch(`${apiUrl}/changes`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ categories: [], notes: [{ ...note('listed'), version: 0, deleted: false, ...row }] })
+            })).status
+            // missing, not a list, not text, not an id, out of order, repeated, and any on a deleted row
+            for(const attachments of [undefined, first, [[first]], [first.toUpperCase()], [second, first], [first, first]]) {
+                expect(await statusOf({ attachments }), JSON.stringify(attachments)).toBe(400)
+            }
+            expect(await statusOf({ attachments: [first], deleted: true })).toBe(400)
+            expect(await statusOf({ attachments: [first, second] })).toBe(200)
+        })
+
         it('carries a deletion both ways', async() => {
             await loginClient(apiUrl, user, websocketUrl)
             const other = await otherDevice(apiUrl, user)
@@ -106,6 +136,9 @@ export function syncScenarios({ apiUrl, websocketUrl = null, nudged }) {
             expect(pulls.every(since => since === pulled), `every pull starts at ${pulled}: ${pulls}`).toBe(true)
         })
 
+        // Three of the server's 500-row pages take 1200 notes, which the other device encrypts and
+        // decrypts back. That takes about 4 s on an idle machine and near 6 s on a busy one, past
+        // vitest's default limit of 5 s, so it gets the end-to-end suite's 30 s here too.
         it('pulls a long first sync in pages, every note once', async() => {
             const other = await otherDevice(apiUrl, user)
             await other.push({ notes: Array.from({ length: 1200 }, (_, index) => realisticNote(`n${index}`, index)) })
@@ -116,7 +149,7 @@ export function syncScenarios({ apiUrl, websocketUrl = null, nudged }) {
             expect(await sync.getContent('n9')).toBe(other.note('n9').content)
             // the screen fills as the pages come in
             expect(client.states.filter(state => state.notes.length > 0 && state.notes.length < 1200).length).toBeGreaterThan(0)
-        })
+        }, 30000)
     })
 
     describe('the same note changed on both devices', () => {

@@ -7,6 +7,11 @@ export default defineConfig({
     plugins: [
         vue(),
         VitePWA({
+            // our own service worker (src/sw.js): the precache as before, plus the relay that plays
+            // attachment videos
+            strategies: 'injectManifest',
+            srcDir: 'src',
+            filename: 'sw.js',
             includeAssets: [
                 'favicon.png',
                 'favicon.ico',

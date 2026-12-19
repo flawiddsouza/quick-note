@@ -3,6 +3,7 @@ import * as sync from '../src/sync'
 import * as account from '../src/account'
 import * as crypto from '../src/crypto'
 import { db } from '../src/db'
+import { idsUsed } from '../src/attachments/format'
 
 export const note = (id, extra = {}) => ({ id, categoryId: null, title: `title ${id}`, content: `content ${id}`, created: '2024-01-01T00:00:00.000Z', modified: '2024-01-01T00:00:00.000Z', ...extra })
 export const category = (id, extra = {}) => ({ id, name: `name ${id}`, created: '2024-01-01T00:00:00.000Z', modified: '2024-01-01T00:00:00.000Z', ...extra })
@@ -42,9 +43,10 @@ export async function startClient() {
         }
     })
 
-    const client = { states: [], connections: [], locked: 0, failures: [], latest: () => client.states[client.states.length - 1] }
+    const client = { states: [], connections: [], locked: 0, failures: [], accounts: [], latest: () => client.states[client.states.length - 1] }
     await sync.start({
         onChange: state => client.states.push(state),
+        onAccount: info => client.accounts.push(info),
         onConnection: connected => client.connections.push(connected),
         onLocked: () => { client.locked++ },
         onSyncFailed: error => client.failures.push(error)
@@ -57,7 +59,7 @@ export async function loginClient(apiUrl, { email, password }, websocketUrl = nu
     account.configure(apiUrl)
     const result = await account.login({ email, password })
     await sync.attach(email)
-    sync.setSession({ apiUrl, token: result.token, dataKey: result.dataKey })
+    sync.setSession({ apiUrl, token: result.token, dataKey: result.dataKey, account: email })
     if(websocketUrl) {
         sync.connect(`${websocketUrl}?token=${result.token}`)
         await until(() => sync.connected(), 'the websocket')
@@ -128,6 +130,8 @@ export async function otherDevice(apiUrl, { email, password }) {
                 }))),
                 notes: await Promise.all(notes.map(async row => ({
                     ...row, version: rows.notes.get(row.id)?.version ?? 0, deleted: row.deleted ?? false,
+                    // the server refuses a note row without the attachment ids it uses
+                    attachments: row.deleted ? [] : await idsUsed(row.title, row.content),
                     title: !encrypted || row.deleted ? row.title : await crypto.encryptText(dataKey, row.title, label(row.id, 'title')),
                     content: !encrypted || row.deleted ? row.content : await crypto.encryptText(dataKey, row.content, label(row.id, 'content'))
                 })))

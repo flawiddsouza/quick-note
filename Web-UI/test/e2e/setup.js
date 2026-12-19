@@ -1,15 +1,23 @@
-// Starts the API and its database in Docker for the end-to-end tests and stops them after.
-import { execFileSync } from 'child_process'
-import { fileURLToPath } from 'url'
-import { dirname, resolve } from 'path'
+// Starts the API, its database and a stand-in for B2 in Docker for the end-to-end tests and
+// stops them after.
+import { compose, composeOutput, apiCommand } from './compose.js'
 
-const composeFile = resolve(dirname(fileURLToPath(import.meta.url)), '../../../docker-compose.test.yml')
-const compose = (...args) => execFileSync('docker', ['compose', '-f', composeFile, ...args], { stdio: 'inherit' })
-
-export default function({ provide }) {
+export default async function({ provide }) {
     compose('up', '--build', '--wait', '--quiet-pull')
-    provide('apiUrl', 'http://localhost:16943')
-    provide('websocketUrl', 'ws://localhost:16943')
+    const down = () => compose('down', '--volumes')
+    try {
+        // the stand-in in docker-compose.test.yml, which takes any key
+        for(const [key, value] of [['b2.keyId', 'test'], ['b2.applicationKey', 'test'], ['b2.bucket', 'attachments'], ['b2.endpoint', 'http://b2:9000']]) {
+            await apiCommand('cli/settings.js', 'set', key, value)
+        }
+        // the host port Docker picked, such as 127.0.0.1:54321
+        const address = (await composeOutput('port', 'api', '6943')).split(/\r?\n/)[0]
+        provide('apiUrl', `http://${address}`)
+        provide('websocketUrl', `ws://${address}`)
+    } catch(error) {
+        down()
+        throw error
+    }
 
-    return () => compose('down', '--volumes')
+    return down
 }

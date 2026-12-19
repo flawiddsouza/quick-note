@@ -82,8 +82,9 @@ cd Web-UI
 npm run test:e2e
 ```
 
-They start the API and a database from `docker-compose.test.yml` (Docker required), on port
-16943 so a running dev API is not in the way, and remove both afterwards.
+They start the API, a database and a stand-in for B2 from `docker-compose.test.yml` (Docker
+required), and remove them afterwards. Docker publishes the API on a free port it picks, and the
+tests read that port back, so a running dev API is not in the way.
 
 ## Known Issues
 

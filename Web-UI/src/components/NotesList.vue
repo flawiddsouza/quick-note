@@ -1,4 +1,5 @@
 <script setup>
+import { withoutKeys } from '../attachments/format'
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useStore } from '../store'
 import * as sync from '../sync'
@@ -87,7 +88,7 @@ const contextMenu = {
         showContextMenu.value = false
         if(!await confirmDialog({
             title: 'Delete note?',
-            message: `Delete "${note.title || note.snippet || 'Untitled note'}"? This cannot be undone.`,
+            message: `Delete "${withoutKeys(note.title) || note.snippet || 'Untitled note'}"? This cannot be undone.`,
             confirmLabel: 'Delete note',
             destructive: true
         })) return
@@ -101,7 +102,7 @@ const contextMenu = {
         <div
             class="item-primary"
             :style="{ color: store.settings.privacyModeEnabled ? `rgb(0 0 0 / ${100 - store.settings.privacyModePercent}%)` : false }"
-        >{{ note.title !== '' ? note.title : note.snippet }}</div>
+        >{{ note.title !== '' ? withoutKeys(note.title) : note.snippet }}</div>
         <div
             class="item-secondary"
             :style="{ color: store.settings.privacyModeEnabled ? `rgb(0 0 0 / ${100 - store.settings.privacyModePercent}%)` : false }"

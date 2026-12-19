@@ -7,17 +7,22 @@
     "version": "0.0.0",
     "type": "module",
     "scripts": {
-        "test": "vitest run",
+        "test": "vitest run && npm run test:browser",
+        "test:browser": "vitest run --config vitest.browser.config.js",
         "test:e2e": "vitest run --config vitest.e2e.config.js",
         "dev": "vite",
         "build": "vite build",
         "preview": "vite preview"
     },
     "dependencies": {
+        "@codemirror/commands": "^6.11.2",
+        "@codemirror/state": "^6.7.6",
+        "@codemirror/view": "^6.44.3",
         "@scure/bip39": "^2.4.0",
         "automerge": "^1.0.1-preview.7",
         "dayjs": "^1.11.23",
         "dexie": "^4.4.6",
+        "mediabunny": "^1.66.7",
         "nanoid": "^6.0.1",
         "node-diff3": "^3.2.1",
         "pinia": "^4.0.3",
@@ -25,9 +30,14 @@
     },
     "devDependencies": {
         "@vitejs/plugin-vue": "^6.0.9",
+        "@vitest/browser-playwright": "^5.0.2",
         "fake-indexeddb": "^6.2.5",
+        "playwright": "^1.66.0",
         "vite": "^8.3.1",
         "vite-plugin-pwa": "^1.3.0",
-        "vitest": "^5.0.2"
+        "vitest": "^5.0.2",
+        "workbox-core": "^7.4.1",
+        "workbox-precaching": "^7.4.1",
+        "workbox-routing": "^7.4.1"
     }
 }

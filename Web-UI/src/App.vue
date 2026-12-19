@@ -13,18 +13,7 @@ const { token } = storeToRefs(store)
 
 store.loadDB()
 
-window.addEventListener('popstate', async(event) => {
-    if(store.currentView === 'Note') {
-        await store.goBack()
-        window.history.replaceState({}, '', '/')
-        store.currentView = 'Home'
-    }
-
-    if(store.currentView === 'Settings') {
-        window.history.replaceState({}, '', '/')
-        store.currentView = 'Home'
-    }
-})
+window.addEventListener('popstate', () => store.back())
 
 watch(token, () => {
     if(token.value) {

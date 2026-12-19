@@ -15,11 +15,13 @@ import { nanoid } from 'nanoid'
 import { db, getItem, setItem, deleteItem } from './db'
 import { mergeNote, mergeCategory } from './merge'
 import { encryptText, decryptText } from './crypto'
+import { idsUsed, withoutKeys } from './attachments/format'
 
 const snippetLength = 300
 const pushBatchSize = 200
 
-let listeners = { onChange: () => {}, onConnection: () => {}, onLocked: () => {}, onSyncFailed: () => {} }
+const noListeners = { onChange: () => {}, onConnection: () => {}, onLocked: () => {}, onSyncFailed: () => {}, onAccount: () => {}, onSynced: () => {}, onLoggedOutElsewhere: () => {} }
+let listeners = noListeners
 let categories = new Map()
 let notes = new Map()
 let contents = new Map()
@@ -31,7 +33,8 @@ let pushTimer = null
 
 export class LockedError extends Error {}
 
-const snippet = content => content.slice(0, snippetLength)
+// a reference line holds its attachment's key, so it becomes a placeholder before the cut
+const snippet = content => withoutKeys(content).slice(0, snippetLength)
 const live = map => [...map.values()].filter(row => !row.deleted)
 const plainCategory = ({ id, name, created, modified }) => ({ id, name, created, modified })
 const plainNote = ({ id, categoryId, title, snippet, created, modified }) => ({ id, categoryId, title, snippet, created, modified })
@@ -66,7 +69,7 @@ async function importLegacyDocument() {
 }
 
 export async function start(newListeners) {
-    listeners = newListeners
+    listeners = { ...noListeners, ...newListeners }
     await load()
     await importLegacyDocument()
     publish()
@@ -74,7 +77,11 @@ export async function start(newListeners) {
     // other tabs of this browser share the rows and are told to read them again
     if(typeof BroadcastChannel !== 'undefined') {
         channel = new BroadcastChannel('quick-note')
-        channel.onmessage = async() => {
+        channel.onmessage = async event => {
+            if(event.data === 'logout') {
+                listeners.onLoggedOutElsewhere()
+                return
+            }
             await load()
             publish()
         }
@@ -246,6 +253,15 @@ export function setSession(newSession) {
 // a sync whose session was ended or replaced while a request was out stops there
 class StaleSession extends Error {}
 
+// Inside a transaction that stores server rows: the rows on this device must still belong to
+// the session's account. Logging out deletes the account key in the same transaction as the
+// clear, so a pull still in flight in another tab aborts here.
+async function checkAccount() {
+    if(!session || await db.store.get('account') !== session.account) {
+        throw new StaleSession()
+    }
+}
+
 async function request(path, options = {}) {
     const current = session
     const response = await fetch(`${current.apiUrl}${path}`, {
@@ -288,6 +304,7 @@ export function sync() {
                     await push()
                 } while(syncAgain)
             })
+            listeners.onSynced()
         } catch(error) {
             if(error instanceof StaleSession) {
                 // ended on purpose, nothing to report
@@ -316,7 +333,9 @@ async function toWireNote(row, content) {
         encryptText(session.dataKey, row.title, label(row.id, 'title')),
         encryptText(session.dataKey, content, label(row.id, 'content'))
     ])
-    return { id: row.id, categoryId: row.categoryId, title, content: text, created: row.created, modified: row.modified, version: row.version, deleted: Boolean(row.deleted) }
+    // the ids of the attachments the note uses, read from the plain text, for the server's cleanup
+    const attachments = row.deleted ? [] : await idsUsed(row.title, content)
+    return { id: row.id, categoryId: row.categoryId, title, content: text, attachments, created: row.created, modified: row.modified, version: row.version, deleted: Boolean(row.deleted) }
 }
 
 async function fromWireCategory(row, encrypted) {
@@ -354,6 +373,7 @@ async function pull() {
     while(more) {
         const page = await request(`/changes?since=${since}`)
         accountEncrypted = page.encrypted
+        listeners.onAccount({ encrypted: page.encrypted, attachmentsEnabled: Boolean(page.attachmentsEnabled) })
         const rows = await fromWire(page, page.encrypted)
         await applyServerRows(rows)
         since = page.seq
@@ -411,6 +431,7 @@ async function acceptPushed(batch, sentContents, result) {
     let stillDirty = false
 
     await db.transaction('rw', db.store, ...tables(), async() => {
+        await checkAccount()
         for(const { id, version } of result.accepted.categories) {
             const sent = sentCategories.get(id)
             const current = await db.categories.get(id)
@@ -470,8 +491,10 @@ async function acceptPushed(batch, sentContents, result) {
 async function applyServerRows(rows) {
     const conflictCopies = []
     const touched = { categories: new Set(), notes: new Set() }
+    const written = { categories: [], notes: [] }
 
-    await db.transaction('rw', ...tables(), async() => {
+    await db.transaction('rw', db.store, ...tables(), async() => {
+        await checkAccount()
         for(const server of rows.categories) {
             touched.categories.add(server.id)
             const local = categories.get(server.id)
@@ -556,16 +579,23 @@ async function applyServerRows(rows) {
                 }
             }
         }
+
+        // read back in the same transaction: two transactions per pulled row made a first sync of
+        // thousands of notes slow. The copies in memory change only once the writes are committed.
+        for(const id of touched.categories) {
+            written.categories.push([id, await db.categories.get(id)])
+        }
+        for(const id of touched.notes) {
+            const row = await db.notes.get(id)
+            written.notes.push([id, row, row && !row.deleted ? await db.contents.get(id) : null])
+        }
     })
 
-    for(const id of touched.categories) {
-        const row = await db.categories.get(id)
+    for(const [id, row] of written.categories) {
         row ? categories.set(id, row) : categories.delete(id)
     }
-    for(const id of touched.notes) {
-        const row = await db.notes.get(id)
+    for(const [id, row, content] of written.notes) {
         row ? notes.set(id, row) : notes.delete(id)
-        const content = row && !row.deleted ? await db.contents.get(id) : null
         content ? contents.set(id, content.content) : contents.delete(id)
     }
 
@@ -698,14 +728,30 @@ export async function reset() {
     session = null
     clearTimeout(pushTimer)
     await syncing
-    await db.transaction('rw', db.store, ...tables(), async() => {
+    await db.transaction('rw', db.store, db.attachments, db.attachmentParts, ...tables(), async() => {
         for(const table of tables()) {
             await table.clear()
         }
         await db.store.delete('seq')
         await db.store.delete('account')
+        await db.attachments.clear()
+        await db.attachmentParts.clear()
     })
     await load()
     publish()
     channel?.postMessage('changed')
+}
+
+// Logging out of an encrypted account: every row, attachment and the account go, and every
+// other tab of this browser stops and reloads, so none pulls the notes back.
+export async function clearForLogout() {
+    await reset()
+    channel?.postMessage('logout')
+}
+
+// How many rows have not reached the server, for the logout and reset warnings: rows written or
+// deleted here
+export async function unsyncedRows() {
+    const count = table => table.where('dirty').equals(1).count()
+    return { notes: await count(db.notes), categories: await count(db.categories) }
 }

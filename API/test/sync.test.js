@@ -20,7 +20,7 @@ const ids = rows => rows.map(row => row.id)
 
 describe('push and pull', () => {
     it('starts empty at seq 0', async() => {
-        expect(await pull(userId, 0)).toEqual({ seq: 0, more: false, encrypted: false, categories: [], notes: [] })
+        expect(await pull(userId, 0)).toEqual({ seq: 0, more: false, encrypted: false, attachmentsEnabled: false, categories: [], notes: [] })
     })
 
     it('accepts new rows at version 0 and numbers each write', async() => {
@@ -61,7 +61,7 @@ describe('push and pull', () => {
 
     it('answers a row it never had, pushed as if it had, with an empty tombstone to build on', async() => {
         const result = await push(userId, { notes: [note('never', { version: 3 })], categories: [category('never', { version: 1 })] })
-        expect(result.rejected.notes).toEqual([{ id: 'never', categoryId: null, title: '', content: '', created: '', modified: '', version: 0, seq: 0, deleted: true }])
+        expect(result.rejected.notes).toEqual([{ id: 'never', categoryId: null, title: '', content: '', attachments: [], created: '', modified: '', version: 0, seq: 0, deleted: true }])
         expect(result.rejected.categories[0]).toMatchObject({ id: 'never', version: 0, deleted: true })
         expect(result.seq).toBe(4)
     })

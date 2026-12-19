@@ -24,7 +24,7 @@ export async function importLegacyDocument(user) {
 
     const contents = readLegacyDocument(legacyDocument)
     const asNew = row => ({ ...row, version: 0, deleted: false })
-    await push(user.id, { categories: contents.categories.map(asNew), notes: contents.notes.map(asNew) })
+    await push(user.id, { categories: contents.categories.map(asNew), notes: contents.notes.map(note => ({ ...asNew(note), attachments: [] })) })
     await markLegacyImported(user.id)
     return { status: 'imported', notes: contents.notes.length, categories: contents.categories.length }
 }

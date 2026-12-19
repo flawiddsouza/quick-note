@@ -1,7 +1,8 @@
 import { defineConfig } from 'vitest/config'
 import baseConfig from './vitest.config.js'
 
-// End-to-end tests: the app's sync module against the real API in Docker (npm run test:e2e)
+// End-to-end tests: the app's sync module and attachment queue against the real API in Docker
+// (npm run test:e2e)
 export default defineConfig({
     ...baseConfig,
     test: {

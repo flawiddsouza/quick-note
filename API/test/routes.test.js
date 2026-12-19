@@ -62,13 +62,13 @@ describe('accounts without encryption', () => {
     it('registers and logs in with the password itself', async() => {
         const registered = await call('/register', { email: address, password: 'password' })
         expect(registered.status).toBe(200)
-        expect(registered.body).toMatchObject({ encrypted: false, wrappedKey: null })
+        expect(registered.body).toMatchObject({ encrypted: false, attachmentsEnabled: false, wrappedKey: null })
 
         expect((await call('/salt', { email: address })).body).toEqual({ encrypted: false, salt: null })
 
         const login = await call('/login', { email: address, password: 'password' })
         expect(login.status).toBe(200)
-        expect(login.body).toMatchObject({ encrypted: false, wrappedKey: null })
+        expect(login.body).toMatchObject({ encrypted: false, attachmentsEnabled: false, wrappedKey: null })
         token = login.body.token
 
         expect((await call('/login', { email: address, password: 'wrong' })).status).toBe(400)

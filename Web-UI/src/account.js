@@ -36,13 +36,13 @@ export async function login({ email, password, keyCache = null }) {
     const { encrypted, salt } = await post('/salt', { email })
 
     if(!encrypted) {
-        const { token } = await post('/login', { email, password })
-        return { token, encrypted: false, dataKey: null, keyCache: null }
+        const { token, attachmentsEnabled } = await post('/login', { email, password })
+        return { token, encrypted: false, attachmentsEnabled: Boolean(attachmentsEnabled), dataKey: null, keyCache: null }
     }
 
     const masterKey = keyCache?.salt === salt ? keyCache.masterKey : await crypto.deriveMasterKey(password, salt)
-    const { token, wrappedKey } = await post('/login', { email, password: await crypto.authKey(masterKey) })
-    return { token, encrypted: true, dataKey: await crypto.unwrapKey(wrappedKey, masterKey), keyCache: { salt, masterKey } }
+    const { token, wrappedKey, attachmentsEnabled } = await post('/login', { email, password: await crypto.authKey(masterKey) })
+    return { token, encrypted: true, attachmentsEnabled: Boolean(attachmentsEnabled), dataKey: await crypto.unwrapKey(wrappedKey, masterKey), keyCache: { salt, masterKey } }
 }
 
 // the account's keys under a password and a recovery phrase, as the server stores them
@@ -68,8 +68,8 @@ async function keysFor(password, dataKey) {
 export async function register({ email, password }) {
     const dataKey = crypto.generateDataKey()
     const { phrase, authKey, keyCache, encryption } = await keysFor(password, dataKey)
-    const { token } = await post('/register', { email, password: authKey, encryption })
-    return { token, encrypted: true, dataKey, keyCache, phrase }
+    const { token, attachmentsEnabled } = await post('/register', { email, password: authKey, encryption })
+    return { token, encrypted: true, attachmentsEnabled: Boolean(attachmentsEnabled), dataKey, keyCache, phrase }
 }
 
 // what an existing account needs to turn encryption on, see sync.encryptAccount

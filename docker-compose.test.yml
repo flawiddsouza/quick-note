@@ -11,6 +11,38 @@ services:
             interval: 1s
             retries: 30
 
+    # A stand-in for B2's S3 API, holding objects in memory: PUT stores, GET reads or answers 404.
+    # Signatures are not checked. API/test/storage.test.js checks only that a request's
+    # Authorization header names AWS4-HMAC-SHA256 and the endpoint's region, not that the signature
+    # is one B2 accepts. The e2e setup points the API's b2.* settings here.
+    b2:
+        image: node:26-bookworm-slim
+        command:
+            - node
+            - -e
+            - |
+                const objects = new Map()
+                require('http').createServer((req, res) => {
+                    const chunks = []
+                    req.on('data', chunk => chunks.push(chunk))
+                    req.on('end', () => {
+                        if(req.method === 'PUT') {
+                            objects.set(req.url, Buffer.concat(chunks))
+                            res.writeHead(200).end()
+                        } else if(req.method === 'GET' && objects.has(req.url)) {
+                            res.writeHead(200, { 'Content-Type': 'application/octet-stream' }).end(objects.get(req.url))
+                        } else if(req.method === 'GET') {
+                            res.writeHead(404).end()
+                        } else {
+                            res.writeHead(405).end()
+                        }
+                    })
+                }).listen(9000)
+        healthcheck:
+            test: ["CMD", "node", "-e", "fetch('http://localhost:9000/health').then(r => process.exit(r.status === 404 ? 0 : 1), () => process.exit(1))"]
+            interval: 1s
+            retries: 30
+
     api:
         build: ./API
         environment:
@@ -20,10 +52,13 @@ services:
             PGPASSWORD: password
             PGDATABASE: quicknote
             JWT_SECRET: end-to-end-tests
+        # Docker picks a free host port, read back with docker compose port (Web-UI/test/e2e/setup.js)
         ports:
-            - "16943:6943"
+            - "127.0.0.1::6943"
         depends_on:
             db:
+                condition: service_healthy
+            b2:
                 condition: service_healthy
         healthcheck:
             test: ["CMD", "node", "-e", "fetch('http://localhost:6943/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]

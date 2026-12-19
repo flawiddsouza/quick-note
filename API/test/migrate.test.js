@@ -35,7 +35,7 @@ describe('importLegacyDocument', () => {
         const pulled = await pull(legacyUser.id, 0)
         expect(pulled.encrypted).toBe(false)
         expect(plain(pulled.categories)).toEqual(legacyDocumentContents.categories)
-        expect(plain(pulled.notes)).toEqual(legacyDocumentContents.notes)
+        expect(plain(pulled.notes)).toEqual(legacyDocumentContents.notes.map(note => ({ ...note, attachments: [] })))
         expect(pulled.notes.every(row => row.version === 1 && !row.deleted)).toBe(true)
         expect((await findUserById(legacyUser.id)).legacy_imported).toBe(true)
     })

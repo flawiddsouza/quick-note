@@ -8,6 +8,7 @@
     "type": "module",
     "dependencies": {
         "automerge": "^1.0.1-preview.7",
+        "aws4fetch": "^1.0.20",
         "bcrypt": "^6.0.0",
         "cors": "^2.8.6",
         "dotenv": "^18.0.4",
@@ -22,7 +23,9 @@
         "generate-jwt-secret": "node cli/generate-jwt-secret.js",
         "import-legacy-documents": "node cli/import-legacy-documents.js",
         "make:migration": "ley new",
-        "migrate": "ley up"
+        "migrate": "ley up",
+        "attachments": "node cli/attachments.js",
+        "settings": "node cli/settings.js"
     },
     "devDependencies": {
         "vitest": "^5.0.2"

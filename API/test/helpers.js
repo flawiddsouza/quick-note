@@ -17,11 +17,11 @@ export async function seedLegacyDocument(userId, bytes) {
 }
 
 export const category = (id, extra = {}) => ({ id, name: `name ${id}`, created: '2024-01-01T00:00:00.000Z', modified: '2024-01-01T00:00:00.000Z', version: 0, deleted: false, ...extra })
-export const note = (id, extra = {}) => ({ id, categoryId: null, title: `title ${id}`, content: `content ${id}`, created: '2024-01-01T00:00:00.000Z', modified: '2024-01-01T00:00:00.000Z', version: 0, deleted: false, ...extra })
+export const note = (id, extra = {}) => ({ id, categoryId: null, title: `title ${id}`, content: `content ${id}`, attachments: [], created: '2024-01-01T00:00:00.000Z', modified: '2024-01-01T00:00:00.000Z', version: 0, deleted: false, ...extra })
 
 // the real HTTP and websocket server on a free port
-export async function startServer() {
-    const server = createServer()
+export async function startServer(options) {
+    const server = createServer(options)
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
     const { port } = server.address()
     return {
