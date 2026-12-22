@@ -34,10 +34,20 @@ async function clipboardStrip(text) {
     await settle()
 }
 
+// CodeMirror drops an Android Enter that comes within 50 ms of a change to the page it did not make
+// itself (delayAndroidKey), which no one types that fast after. So every Enter key waits that long.
+// A typed line break is not dropped.
+const settled = ({ view }) => expect.poll(() => Date.now() - view.observer.lastChange).toBeGreaterThan(50)
+
+const enterKey = async shown => {
+    await settled(shown)
+    await userEvent.keyboard('{Enter}')
+}
+
 // A phone keyboard's Enter comes either as the Enter key or as a line break it types, which
 // CodeMirror turns into the Enter key on Android.
 const enters = [
-    ['the Enter key', () => userEvent.keyboard('{Enter}')],
+    ['the Enter key', enterKey],
     ['a typed line break', () => clipboardStrip('\n')]
 ]
 
@@ -75,7 +85,7 @@ describe('typing with a phone keyboard\'s composing', () => {
     it('then Enter, after an image', async() => {
         const shown = await editor(`one\n${A}|`)
         await compose('hi')
-        await userEvent.keyboard('{Enter}')
+        await enterKey(shown)
         await compose('x')
         expect(shown.text).toBe(`one\n${A}\nhi\nx|`)
         await shown.drawn()
@@ -91,7 +101,7 @@ describe('Enter', () => {
         ]) {
             it(`as ${how} adds one line break ${where}`, async() => {
                 const shown = await editor(start())
-                await enter()
+                await enter(shown)
                 expect(shown.text).toBe(end())
                 await shown.drawn()
             })
@@ -232,13 +242,14 @@ describe('pasting', () => {
 })
 
 describe('undo', () => {
+    // each place, with the text after Enter there
     const places = [
-        ['right after an image', () => `one\n${A}|\ntwo`],
-        ['right before an image', () => `one\n|${A}\ntwo`],
-        ['one line away from an image', () => `one|\n${A}\ntwo`]
+        ['right after an image', () => `one\n${A}|\ntwo`, () => `one\n${A}\n|\ntwo`],
+        ['right before an image', () => `one\n|${A}\ntwo`, () => `one\n\n|${A}\ntwo`],
+        ['one line away from an image', () => `one|\n${A}\ntwo`, () => `one\n|\n${A}\ntwo`]
     ]
 
-    for(const [where, start] of places) {
+    for(const [where, start, entered] of places) {
         it(`takes back a word composed ${where}, the image still drawn`, async() => {
             const shown = await editor(start())
             await compose('hi')
@@ -258,7 +269,9 @@ describe('undo', () => {
         for(const [how, enter] of enters) {
             it(`takes back Enter as ${how} ${where}`, async() => {
                 const shown = await editor(start())
-                await enter()
+                await enter(shown)
+                // or a lost Enter would pass, with nothing to take back
+                expect(shown.text).toBe(entered())
                 await undo()
                 expect(shown.text).toBe(start())
                 await shown.drawn()
